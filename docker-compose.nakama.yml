@@ -1,0 +1,53 @@
+services:
+  db:
+    image: cockroachdb/cockroach:latest-v25.1
+    command: start-single-node --insecure --store=attrs=ssd,path=/var/lib/cockroach/
+    container_name: multiplayer-tictactoe-db-1
+    restart: unless-stopped
+    ports:
+      - "26257:26257"
+      - "8080:8080"
+    volumes:
+      - db_data:/var/lib/cockroach
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "cockroach",
+          "sql",
+          "--insecure",
+          "--host=localhost:26257",
+          "--execute",
+          "SELECT 1;",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  nakama:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: multiplayer-tictactoe-nakama-1
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    entrypoint:
+      - "/bin/sh"
+      - "-ecx"
+      - |
+        /nakama/nakama migrate up --database.address root@db:26257
+        exec /nakama/nakama \
+          --name nakama1 \
+          --database.address root@db:26257 \
+          --logger.level DEBUG \
+          --session.token_expiry_sec 7200 \
+          --runtime.path /nakama/data/modules
+    ports:
+      - "7349:7349"
+      - "7350:7350"
+      - "7351:7351"
+
+volumes:
+  db_data:
